@@ -1,0 +1,9 @@
+id = "wpm-test"
+name = "Test WPM"
+icon = "keyboard"
+size = "small"
+run = ["python", "main.py"]
+page_size = [640, 480]
+description = "Test how fast you can write, using monkeytype UI"
+author = "Nico"
+version = "0.1.0"
