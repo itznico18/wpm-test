@@ -247,6 +247,24 @@ def live_stats():
     return mt_wpm(), acc
 
 
+def live_display_wpm(now=None):
+    # Use recent keystrokes for the live display, not the whole-test average.
+    # This lets WPM climb again quickly when the user resumes typing.
+    if now is None:
+        now = time.time()
+
+    recent = [(stamp, ok) for stamp, ok in stamps if now - stamp <= 5.0]
+    if not recent:
+        return 0
+
+    correct = sum(1 for _, ok in recent if ok)
+    if correct == 0:
+        return 0
+
+    span = max(1.5, min(5.0, now - recent[0][0]))
+    return round((correct / 5) / (span / 60))
+
+
 def mt_wpm():
     if start is None:
         return 0
@@ -866,7 +884,7 @@ def _(msg):
 
 @app.every(0.04)
 def _tick():
-    global caret_vis, last_sec, disp_wpm, disp_acc, last_prog, last_frame
+    global caret_vis, last_sec, disp_wpm, disp_acc, last_prog, last_frame, last_disp
 
     if not app.page_open or done or editing():
         return
@@ -874,17 +892,37 @@ def _tick():
     if start is None:
         return
 
+    now = time.time()
     changed = step_caret()
-    idle = time.time() - last_key
+    idle = now - last_key
     vis = idle < 0.6 or int(idle * 1.8) % 2 == 0
 
     if vis != caret_vis:
         caret_vis, changed = vis, True
 
+    # Refresh the live WPM several times per second so idle decay looks smooth.
+    if now - last_disp >= 0.12:
+        last_disp = now
+        actual_wpm = live_display_wpm(now)
+        _, current_acc = live_stats()
+
+        # Keep the live pace for 2 seconds without typing, then rapidly
+        # decay it to zero over the following 2 seconds. Because the base
+        # value comes from recent keystrokes, it rises again as soon as
+        # the user resumes typing.
+        if idle > 2.0:
+            decay = max(0.0, 1.0 - ((idle - 2.0) / 2.0))
+            shown_wpm = round(actual_wpm * decay)
+        else:
+            shown_wpm = actual_wpm
+
+        if shown_wpm != disp_wpm or current_acc != disp_acc:
+            disp_wpm, disp_acc = shown_wpm, current_acc
+            changed = True
+
     sec = int(elapsed())
     if sec != last_sec:
         last_sec = sec
-        disp_wpm, disp_acc = live_stats()
         wpm_hist.append(disp_wpm)
         changed = True
 
@@ -893,9 +931,7 @@ def _tick():
         draw()
         return
 
-    now = time.time()
     p = progress_now()
-
     if abs(p - last_prog) >= 0.003 and now - last_frame >= 0.08:
         changed = True
 
