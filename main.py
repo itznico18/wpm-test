@@ -845,8 +845,11 @@ def _(msg):
         draw_tile()
 
 
-# Fenn opens the plugin page itself when the tile is clicked.
-# Do not call app.open_page() here; doing so can interfere with Back navigation.
+# Open the plugin page when its tile is clicked.
+# Fenn sends tile_click; app.open_page() asks the host to show the page.
+@app.on_message("tile_click")
+def _(msg):
+    app.open_page()
 
 
 @app.on_message("page_open")
